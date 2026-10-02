@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>متجر الخدمات الذكي</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-glow: rgba(99, 102, 241, 0.5);
+            --bg-dark: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Cairo', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.15) 0px, transparent 50%);
+            background-attachment: fixed;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            width: 100%;
+            padding: 2rem;
+            text-align: center;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        h1 {
+            font-weight: 800;
+            font-size: 2rem;
+            background: linear-gradient(to left, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            padding: 2rem 1rem;
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 2rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3), 0 0 20px var(--primary-glow);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 1rem;
+        }
+
+        .item-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            padding: 1.5rem;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: 600;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+
+        .item-btn:hover {
+            background: var(--primary);
+            border-color: var(--primary);
+            transform: scale(1.02);
+        }
+
+        .hidden { display: none !important; }
+
+        .back-btn {
+            background: transparent;
+            color: var(--text-muted);
+            border: 1px solid var(--text-muted);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 1rem;
+            display: inline-block;
+            transition: 0.2s;
+        }
+
+        .back-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: white;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        input {
+            width: 100%;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            color: white;
+            font-size: 1rem;
+            transition: border-color 0.3s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 10px var(--primary-glow);
+        }
+
+        .price-display {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 1rem;
+            border-radius: 10px;
+            font-size: 1.2rem;
+            font-weight: 800;
+            text-align: center;
+            margin: 1.5rem 0;
+        }
+
+        .submit-btn {
+            width: 100%;
+            padding: 1rem;
+            background: linear-gradient(135deg, var(--primary), #818cf8);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .submit-btn:hover {
+            box-shadow: 0 0 20px var(--primary-glow);
+            transform: translateY(-2px);
+        }
+
+        .package-desc {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            margin-top: 0.5rem;
+            white-space: pre-wrap;
+        }
+        
+        .loader {
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 2rem auto;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>⚡ متجر الخدمات الذكي</h1>
+    </header>
+
+    <div class="container">
+        <!-- Loader -->
+        <div id="loader" class="loader"></div>
+
+        <!-- Networks View -->
+        <div id="networks-view" class="hidden">
+            <h2 style="margin-bottom: 1rem;">اختر القسم:</h2>
+            <div class="grid" id="networks-grid"></div>
+        </div>
+
+        <!-- Packages View -->
+        <div id="packages-view" class="hidden">
+            <button class="back-btn" onclick="showNetworks()">← عودة للأقسام</button>
+            <h2 id="network-title" style="margin-bottom: 1rem;"></h2>
+            <div id="packages-list"></div>
+        </div>
+
+        <!-- Order Form View -->
+        <div id="order-view" class="glass-card hidden">
+            <button class="back-btn" onclick="showPackagesForCurrentNetwork()">← عودة للخدمات</button>
+            <h2 id="order-title" style="margin-bottom: 0.5rem; color: var(--primary);"></h2>
+            <p id="order-desc" class="package-desc" style="margin-bottom: 1.5rem;"></p>
+            
+            <div class="form-group">
+                <label>اسمك (أو رقم تواصل):</label>
+                <input type="text" id="cust-name" placeholder="مثال: أحمد" required>
+            </div>
+            
+            <div class="form-group">
+                <label>الرابط (أو الآيدي/اليوزر):</label>
+                <input type="text" id="cust-link" placeholder="رابط الحساب أو البوست" required>
+            </div>
+            
+            <div class="form-group">
+                <label>الكمية المطلوبة:</label>
+                <input type="number" id="cust-qty" placeholder="مثال: 1000" oninput="calculatePrice()">
+                <div style="font-size:0.8rem; color:var(--text-muted); margin-top:5px;" id="qty-limits"></div>
+            </div>
+
+            <div class="price-display" id="calculated-price">السعر: 0 جنيه</div>
+
+            <button class="submit-btn" onclick="submitOrder()">إتمام الطلب 🚀</button>
+        </div>
+
+        <!-- Payment View -->
+        <div id="payment-view" class="glass-card hidden" style="text-align: center;">
+            <h2>🎉 تم تسجيل طلبك بنجاح!</h2>
+            <h1 style="color: var(--accent); margin: 1rem 0;" id="pay-amount"></h1>
+            <p style="margin-bottom: 1rem; font-size: 1.1rem;">يرجى تحويل المبلغ إلى المحفظة التالية:</p>
+            <div style="background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 10px; font-size: 1.5rem; letter-spacing: 2px; margin-bottom: 1.5rem; user-select: all;" id="pay-wallet"></div>
+            
+            <div class="form-group" style="text-align: right;">
+                <label>رقم عملية التحويل (Transaction ID):</label>
+                <input type="text" id="trans-id" placeholder="اكتب رقم العملية هنا بعد التحويل" required>
+            </div>
+            <button class="submit-btn" onclick="confirmPayment()">تأكيد الدفع ✅</button>
+        </div>
+
+        <!-- Success View -->
+        <div id="success-view" class="glass-card hidden" style="text-align: center;">
+            <div style="font-size: 4rem; margin-bottom: 1rem;">🥳</div>
+            <h2 style="color: var(--accent); margin-bottom: 1rem;">تم استلام تأكيد الدفع!</h2>
+            <p style="color: var(--text-muted); font-size: 1.1rem;">
+                جاري مراجعة التحويل، سيتم تنفيذ طلبك وإرسال الإشعار قريباً.<br>شكراً لثقتك بنا!
+            </p>
+            <button class="submit-btn" style="margin-top: 2rem; width: auto; padding: 0.8rem 2rem;" onclick="location.reload()">طلب جديد</button>
+        </div>
+    </div>
+
+    <script>
+        let catalog = { networks: [], packages: [] };
+        let currentNetwork = null;
+        let selectedPackage = null;
+        let currentOrderId = null;
+
+        async function init() {
+            try {
+                const res = await fetch('/api/catalog');
+                catalog = await res.json();
+                document.getElementById('loader').classList.add('hidden');
+                showNetworks();
+            } catch (e) {
+                document.getElementById('loader').innerHTML = '❌ خطأ في الاتصال بالسيرفر';
+            }
+        }
+
+        function showNetworks() {
+            hideAll();
+            const grid = document.getElementById('networks-grid');
+            grid.innerHTML = '';
+            
+            const activeNets = catalog.networks.filter(n => n.active);
+            if(activeNets.length === 0) {
+                grid.innerHTML = '<p style="text-align:center; grid-column: 1/-1;">لا توجد أقسام حالياً.</p>';
+            }
+
+            activeNets.forEach(net => {
+                const btn = document.createElement('div');
+                btn.className = 'item-btn';
+                btn.innerText = net.name;
+                btn.onclick = () => showPackages(net.code, net.name);
+                grid.appendChild(btn);
+            });
+            document.getElementById('networks-view').classList.remove('hidden');
+        }
+
+        function showPackages(netCode, netName) {
+            currentNetwork = { code: netCode, name: netName };
+            showPackagesForCurrentNetwork();
+        }
+
+        function showPackagesForCurrentNetwork() {
+            hideAll();
+            document.getElementById('network-title').innerText = currentNetwork.name;
+            const list = document.getElementById('packages-list');
+            list.innerHTML = '';
+
+            const pkgs = catalog.packages.filter(p => p.network === currentNetwork.code && p.active);
+            if(pkgs.length === 0) {
+                list.innerHTML = '<p style="text-align:center;">لا توجد خدمات في هذا القسم حالياً.</p>';
+            }
+
+            pkgs.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'glass-card';
+                card.style.cursor = 'pointer';
+                card.onclick = () => openOrderForm(p);
+                
+                let html = `<h3 style="color:var(--primary);">${p.name}</h3>`;
+                html += `<p style="font-weight:bold; margin-top:0.5rem;">سعر الـ 1000: ${p.price} جنيه</p>`;
+                if(p.description) {
+                    html += `<div class="package-desc">${p.description}</div>`;
+                }
+                card.innerHTML = html;
+                list.appendChild(card);
+            });
+            document.getElementById('packages-view').classList.remove('hidden');
+        }
+
+        function openOrderForm(pkg) {
+            selectedPackage = pkg;
+            hideAll();
+            document.getElementById('order-title').innerText = pkg.name;
+            document.getElementById('order-desc').innerText = pkg.description || '';
+            document.getElementById('qty-limits').innerText = `الحد الأدنى: ${pkg.min_qty} | الحد الأقصى: ${pkg.max_qty}`;
+            
+            document.getElementById('cust-name').value = '';
+            document.getElementById('cust-link').value = '';
+            document.getElementById('cust-qty').value = pkg.min_qty;
+            calculatePrice();
+            
+            document.getElementById('order-view').classList.remove('hidden');
+        }
+
+        function calculatePrice() {
+            if(!selectedPackage) return;
+            let qty = parseInt(document.getElementById('cust-qty').value) || 0;
+            let price = (selectedPackage.price * qty) / 1000.0;
+            if(price <= 0) price = selectedPackage.price;
+            document.getElementById('calculated-price').innerText = `السعر الإجمالي: ${price.toFixed(2)} جنيه`;
+        }
+
+        async function submitOrder() {
+            const name = document.getElementById('cust-name').value.trim();
+            const link = document.getElementById('cust-link').value.trim();
+            const qty = parseInt(document.getElementById('cust-qty').value);
+
+            if(!name || !link || !qty) {
+                alert("يرجى إكمال جميع البيانات بشكل صحيح!");
+                return;
+            }
+
+            if(qty < selectedPackage.min_qty || qty > selectedPackage.max_qty) {
+                alert(`الكمية يجب أن تكون بين ${selectedPackage.min_qty} و ${selectedPackage.max_qty}`);
+                return;
+            }
+
+            const btn = document.querySelector('.submit-btn');
+            btn.innerText = 'جاري الإرسال... ⏳';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/api/order', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        package_id: selectedPackage.id,
+                        quantity: qty,
+                        service_phone: link,
+                        customer_name: name
+                    })
+                });
+                const data = await res.json();
+                if(data.ok) {
+                    currentOrderId = data.order_id;
+                    hideAll();
+                    document.getElementById('pay-amount').innerText = `${data.amount} جنيه`;
+                    document.getElementById('pay-wallet').innerText = data.wallet;
+                    document.getElementById('trans-id').value = '';
+                    document.getElementById('payment-view').classList.remove('hidden');
+                } else {
+                    alert("حدث خطأ: " + data.detail);
+                }
+            } catch(e) {
+                alert("خطأ في الاتصال!");
+            }
+            btn.innerText = 'إتمام الطلب 🚀';
+            btn.disabled = false;
+        }
+
+        async function confirmPayment() {
+            const tid = document.getElementById('trans-id').value.trim();
+            if(!tid) {
+                alert("يرجى إدخال رقم المعاملة!");
+                return;
+            }
+
+            const btn = document.querySelectorAll('.submit-btn')[1];
+            btn.innerText = 'جاري التأكيد... ⏳';
+            btn.disabled = true;
+
+            try {
+                const res = await fetch('/api/confirm', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        order_id: currentOrderId,
+                        transaction_id: tid
+                    })
+                });
+                const data = await res.json();
+                if(data.ok) {
+                    hideAll();
+                    document.getElementById('success-view').classList.remove('hidden');
+                } else {
+                    alert("حدث خطأ في التأكيد.");
+                }
+            } catch(e) {
+                alert("خطأ في الاتصال!");
+            }
+        }
+
+        function hideAll() {
+            document.getElementById('networks-view').classList.add('hidden');
+            document.getElementById('packages-view').classList.add('hidden');
+            document.getElementById('order-view').classList.add('hidden');
+            document.getElementById('payment-view').classList.add('hidden');
+            document.getElementById('success-view').classList.add('hidden');
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

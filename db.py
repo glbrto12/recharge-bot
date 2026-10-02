@@ -272,6 +272,9 @@ def init_db():
 
 
 def create_order(user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone, quantity=1000):
+    user_id = user_id or 0
+    chat_id = chat_id or 0
+    username = username or "web_user"
     ts = now_iso()
     with connect() as con:
         if IS_POSTGRES:
