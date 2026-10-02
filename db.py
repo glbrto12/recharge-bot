@@ -394,13 +394,22 @@ def get_network(code):
         return _fetchone(con, "SELECT * FROM networks WHERE code=?", (code,))
 
 
-def list_packages(network, active_only=True):
+def list_packages(network=None, active_only=True):
     with connect() as con:
-        sql = "SELECT * FROM packages WHERE network=?"
+        sql = "SELECT * FROM packages"
+        conds = []
+        params = []
+        if network:
+            conds.append("network=?")
+            params.append(network)
         if active_only:
-            sql += " AND active=" + ("TRUE" if IS_POSTGRES else "1")
+            conds.append("active=" + ("TRUE" if IS_POSTGRES else "1"))
+        
+        if conds:
+            sql += " WHERE " + " AND ".join(conds)
+            
         sql += " ORDER BY sort_order, created_at, id"
-        return _fetchall(con, sql, (network,))
+        return _fetchall(con, sql, tuple(params))
 
 
 def get_package(package_id):
