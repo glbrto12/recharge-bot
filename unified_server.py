@@ -7,10 +7,11 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel
 from telegram import Update
 
-from bot import create_application
+from bot import create_application, render_template
 from db import (
     find_match_for_payment,
     get_order,
+    get_setting,
     init_db,
     save_sms_event,
     set_status,
@@ -145,14 +146,18 @@ async def sms_raw(
         order = get_order(matched_order_id)
 
         try:
+            template = get_setting("payment_confirmed_message")
+            customer_message = render_template(
+                template,
+                order_id=matched_order_id,
+                amount=parsed.amount,
+                transaction_id=parsed.transaction_id,
+                package_name=order["package_name"],
+                service_phone=order["service_phone"],
+            )
             await telegram_app.bot.send_message(
                 chat_id=order["telegram_chat_id"],
-                text=(
-                    f"✅ تم التحقق من الدفع تلقائياً للطلب #{matched_order_id}\n"
-                    f"المبلغ: {parsed.amount:.2f} جنيه\n"
-                    f"رقم المعاملة: {parsed.transaction_id}\n\n"
-                    "جارٍ تنفيذ الشحن."
-                ),
+                text=customer_message,
             )
         except Exception as exc:
             print("Customer Telegram notification failed:", exc)
