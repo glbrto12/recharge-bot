@@ -1,5 +1,7 @@
 import os
 import re
+import httpx
+import hashlib
 
 from dotenv import load_dotenv
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -12,6 +14,7 @@ from db import (
     add_package, create_order, delete_package, get_network, get_order, get_package,
     get_setting, init_db, list_networks, list_orders, list_packages, set_payment_claim,
     set_setting, set_status, toggle_package, update_package_name, update_package_price,
+    connect, IS_POSTGRES
 )
 from api_client import process_digital_order
 
@@ -546,6 +549,85 @@ async def admin_edit_message(update: Update, context: ContextTypes.DEFAULT_TYPE)
     return ADM_MENU
 
 
+async def sync_services(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return
+    
+    api_key = os.getenv("FAST70_API_KEY", "")
+    if not api_key:
+        await update.message.reply_text("❌ مفتاح FAST70_API_KEY غير موجود في إعدادات Render.")
+        return
+
+    msg = await update.message.reply_text("جاري جلب الخدمات من Fast70... ⏳")
+    try:
+        async with httpx.AsyncClient() as client:
+            res = await client.post("https://fast70.com/api/v2", data={"key": api_key, "action": "services"}, timeout=20.0)
+            services = res.json()
+            if isinstance(services, dict) and "error" in services:
+                await msg.edit_text(f"❌ خطأ من الموقع: {services['error']}")
+                return
+            
+            categories = {}
+            for s in services:
+                c = s.get("category", "أخرى")
+                if c not in categories:
+                    categories[c] = []
+                categories[c].append(s)
+            
+            context.bot_data["fast70_cats"] = categories
+            
+            cat_list = list(categories.keys())[:90]
+            rows = []
+            for i, c in enumerate(cat_list):
+                rows.append([InlineKeyboardButton(f"📁 {c[:35]} ({len(categories[c])})", callback_data=f"sysync:{i}")])
+                
+            await msg.edit_text("✅ تم الجلب بنجاح!\n\n👇 اختر القسم اللي عايز تضيف كل خدماته في البوت دفعة واحدة:", reply_markup=InlineKeyboardMarkup(rows))
+    except Exception as e:
+        await msg.edit_text(f"❌ حدث خطأ أثناء الاتصال: {e}")
+
+async def sync_callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    if not is_admin(update.effective_user.id):
+        return
+    parts = q.data.split(":")
+    idx = int(parts[1])
+    categories = context.bot_data.get("fast70_cats", {})
+    cat_list = list(categories.keys())[:90]
+    
+    if idx >= len(cat_list):
+        await q.edit_message_text("❌ انتهت الجلسة. جرب /sync من جديد.")
+        return
+        
+    cat_name = cat_list[idx]
+    items = categories[cat_name]
+    
+    net_code = "f7_" + hashlib.md5(cat_name.encode()).hexdigest()[:6]
+    
+    with connect() as con:
+        if IS_POSTGRES:
+            con.execute("INSERT INTO networks(code,name,active,sort_order) VALUES (%s,%s,TRUE,100) ON CONFLICT (code) DO NOTHING", (net_code, cat_name))
+        else:
+            con.execute("INSERT OR IGNORE INTO networks(code,name,active,sort_order) VALUES (?,?,1,100)", (net_code, cat_name))
+            
+    added = 0
+    for item in items:
+        s_id = item["service"]
+        s_name = item["name"]
+        s_rate = float(item["rate"])
+        
+        # We put a default price: If rate is in USD, multiply by 50 to EGP and add margin.
+        # We just multiply by 75 to be safe (USD -> EGP + 50% margin). 
+        # The user can edit the price easily later.
+        price = round(s_rate * 75.0, 2)
+        if price < 5: price = 5.0
+        
+        add_package(net_code, s_name, price, service_id=s_id)
+        added += 1
+        
+    await q.edit_message_text(f"✅ مبروك!\nتم إنشاء قسم «{cat_name}» بنجاح وإضافة {added} خدمة بداخله.\n\n⚠️ أسعار البيع تم حسابها افتراضياً (سعر الموقع × 75 للتحويل لجنيه مع هامش ربح). برجاء الدخول لـ /admin وتعديل الأسعار حسب رغبتك.")
+
+
 def create_application():
     init_db()
     app = Application.builder().token(BOT_TOKEN).build()
@@ -584,7 +666,9 @@ def create_application():
     app.add_handler(admin_conv)
     app.add_handler(user_conv)
     app.add_handler(CommandHandler("order", order_status))
+    app.add_handler(CommandHandler("sync", sync_services))
     app.add_handler(CallbackQueryHandler(admin_action, pattern=r"^admin_(paid|reject|done):"))
+    app.add_handler(CallbackQueryHandler(sync_callback_handler, pattern=r"^sysync:"))
     return app
 
 
