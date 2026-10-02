@@ -38,14 +38,17 @@ async def lifespan(app: FastAPI):
     await telegram_app.start()
 
     webhook_url = f"{PUBLIC_BASE_URL}/telegram"
-    await telegram_app.bot.set_webhook(
-        url=webhook_url,
-        allowed_updates=Update.ALL_TYPES,
-        secret_token=TELEGRAM_WEBHOOK_SECRET,
-        drop_pending_updates=False,
-    )
-
-    print(f"Telegram webhook configured: {webhook_url}")
+    try:
+        await telegram_app.bot.set_webhook(
+            url=webhook_url,
+            allowed_updates=Update.ALL_TYPES,
+            secret_token=TELEGRAM_WEBHOOK_SECRET,
+            drop_pending_updates=False,
+        )
+        print(f"Telegram webhook configured: {webhook_url}")
+    except Exception as e:
+        print(f"Failed to set webhook: {e}")
+        print("Make sure your TELEGRAM_WEBHOOK_SECRET only contains A-Z, a-z, 0-9, _, and -")
 
     try:
         yield
