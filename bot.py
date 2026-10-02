@@ -22,7 +22,7 @@ load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "dummy_token")
 ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 
-SELECT_NETWORK, SELECT_PACKAGE, ENTER_SERVICE_PHONE, ENTER_PAYMENT_REFERENCE = range(4)
+SELECT_NETWORK, SELECT_PACKAGE, ENTER_QUANTITY, ENTER_SERVICE_PHONE, ENTER_PAYMENT_REFERENCE = range(5)
 ADM_MENU, ADM_ADD_NAME, ADM_ADD_PRICE, ADM_EDIT_NAME, ADM_EDIT_PRICE, ADM_EDIT_WALLET, ADM_EDIT_MESSAGE, ADM_ADD_ID = range(20, 28)
 
 STATUS_AR = {
@@ -115,9 +115,38 @@ async def select_package(update: Update, context: ContextTypes.DEFAULT_TYPE):
     desc_text = f"\n\n📝 وصف الخدمة:\n{p['description']}" if p.get("description") else ""
     
     await q.edit_message_text(
-        f'اخترت: {p["name"]} — {float(p["price"]):g} جنيه{desc_text}\n\n'
-        "ابعت الـ ID بتاعك (أو الإيميل للحسابات).\n"
-        "لو بتشتري كود ومش محتاج ID، اكتب أي كلمة زي 'كود'."
+        f'اخترت: {p["name"]}{desc_text}\n\n'
+        f"💵 السعر لكل 1000: {float(p['price']):g} جنيه\n"
+        f"🔻 الحد الأدنى: {p.get('min_qty', 1)} | 🔺 الحد الأقصى: {p.get('max_qty', 100000)}\n\n"
+        "أدخل الكمية التي تريدها (بالأرقام فقط):"
+    )
+    return ENTER_QUANTITY
+
+async def enter_quantity(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    qty_str = update.message.text.strip()
+    if not qty_str.isdigit():
+        await update.message.reply_text("الرجاء إدخال الكمية كأرقام فقط.")
+        return ENTER_QUANTITY
+        
+    qty = int(qty_str)
+    p = get_package(context.user_data["package_id"])
+    min_q = int(p.get("min_qty", 1))
+    max_q = int(p.get("max_qty", 100000))
+    
+    if qty < min_q or qty > max_q:
+        await update.message.reply_text(f"الكمية غير متاحة! يرجى إدخال كمية بين {min_q} و {max_q}.")
+        return ENTER_QUANTITY
+        
+    calculated_price = round((float(p["price"]) * qty) / 1000.0, 2)
+    if calculated_price <= 0:
+        calculated_price = float(p["price"])
+        
+    context.user_data["quantity"] = qty
+    context.user_data["calculated_price"] = calculated_price
+    
+    await update.message.reply_text(
+        f"الكمية: {qty}\nالسعر الإجمالي: {calculated_price} جنيه\n\n"
+        "الآن ابعت الرابط (Link) أو اليوزرنيم للحصول على الخدمة:"
     )
     return ENTER_SERVICE_PHONE
 
@@ -134,8 +163,12 @@ async def service_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ConversationHandler.END
     n = get_network(p["network"])
     u = update.effective_user
+    
+    qty = context.user_data.get("quantity", 1000)
+    final_price = context.user_data.get("calculated_price", float(p["price"]))
+    
     oid = create_order(u.id, update.effective_chat.id, u.username, u.full_name,
-                       p["network"], p["id"], p["name"], float(p["price"]), phone)
+                       p["network"], p["id"], p["name"], final_price, phone, quantity=qty)
     context.user_data["order_id"] = oid
 
     kb = InlineKeyboardMarkup([
@@ -147,8 +180,9 @@ async def service_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🧾 رقم الطلب: #{oid}\n"
         f"القسم: {n['name'] if n else p['network']}\n"
         f"المنتج: {p['name']}\n"
-        f"الـ ID/الحساب: {phone}\n"
-        f"المبلغ: {float(p['price']):g} جنيه\n\n"
+        f"الرابط/اليوزر: {phone}\n"
+        f"الكمية: {qty}\n"
+        f"المبلغ: {final_price:g} جنيه\n\n"
         f"حوّل إلى المحفظة:\n📱 {wallet}\n\n"
         "بعد التحويل اضغط «تم التحويل».", reply_markup=kb
     )
@@ -201,7 +235,8 @@ async def payment_reference(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"العميل: {order['customer_name']} (@{order['username'] or '-'})\n"
         f"القسم: {n['name'] if n else order['network']}\n"
         f"المنتج: {order['package_name']}\n"
-        f"الـ ID/الحساب: {order['service_phone']}\n"
+        f"الكمية: {order.get('quantity', 1000)}\n"
+        f"الرابط/اليوزر: {order['service_phone']}\n"
         f"المبلغ: {order['amount']} جنيه\n{label}"
     )
     for admin_id in ADMIN_IDS:
@@ -249,7 +284,8 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         # Call Wholesale API automatically
         try:
-            api_result = await process_digital_order(oid, order["package_id"], order["service_phone"])
+            qty = order.get("quantity", 1000)
+            api_result = await process_digital_order(oid, order["package_id"], order["service_phone"], quantity=qty)
             set_status(oid, "completed")
             # Send result to user
             final_msg = f"🎉 تم تنفيذ الطلب #{oid} بنجاح!\nالمنتج: {order['package_name']}\n\n{api_result}"
@@ -283,7 +319,8 @@ async def order_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await update.message.reply_text(
         f"طلب #{oid}\nالحالة: {STATUS_AR.get(order['status'], order['status'])}\n"
-        f"المنتج: {order['package_name']}\nالـ ID/الحساب: {order['service_phone']}\n"
+        f"المنتج: {order['package_name']}\nالكمية: {order.get('quantity', 1000)}\n"
+        f"الرابط: {order['service_phone']}\n"
         f"المبلغ: {order['amount']} جنيه"
     )
 
@@ -619,6 +656,8 @@ async def sync_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
         s_name = item["name"]
         s_rate = float(item["rate"])
         s_desc = str(item.get("desc", ""))
+        s_min = int(item.get("min", 1))
+        s_max = int(item.get("max", 100000))
         
         # We put a default price: If rate is in USD, multiply by 50 to EGP and add margin.
         # We just multiply by 75 to be safe (USD -> EGP + 50% margin). 
@@ -626,7 +665,7 @@ async def sync_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
         price = round(s_rate * 75.0, 2)
         if price < 5: price = 5.0
         
-        add_package(net_code, s_name, price, service_id=s_id, description=s_desc)
+        add_package(net_code, s_name, price, service_id=s_id, description=s_desc, min_qty=s_min, max_qty=s_max)
         added += 1
         
     await q.edit_message_text(f"✅ مبروك!\nتم إنشاء قسم «{cat_name}» بنجاح وإضافة {added} خدمة بداخله.\n\n⚠️ أسعار البيع تم حسابها افتراضياً (سعر الموقع × 75 للتحويل لجنيه مع هامش ربح). برجاء الدخول لـ /admin وتعديل الأسعار حسب رغبتك.")
@@ -652,6 +691,7 @@ def create_application():
                 CallbackQueryHandler(paid_click, pattern=r"^paid_click:"),
                 CallbackQueryHandler(cancel_order, pattern=r"^cancel:"),
             ],
+            ENTER_QUANTITY:[MessageHandler(filters.TEXT & ~filters.COMMAND, enter_quantity)],
             ENTER_SERVICE_PHONE:[MessageHandler(filters.TEXT & ~filters.COMMAND, service_phone)],
             ENTER_PAYMENT_REFERENCE:[MessageHandler(filters.TEXT & ~filters.COMMAND, payment_reference)],
         },

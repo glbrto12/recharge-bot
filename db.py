@@ -72,12 +72,14 @@ def _create_schema(con):
             payer_name TEXT,
             claimed_transaction_id TEXT,
             status TEXT NOT NULL DEFAULT 'waiting_payment',
+            quantity INTEGER NOT NULL DEFAULT 1000,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             paid_at TEXT,
             completed_at TEXT
         )
         """)
+        con.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS quantity INTEGER NOT NULL DEFAULT 1000")
         con.execute("""
         CREATE TABLE IF NOT EXISTS sms_events (
             id BIGSERIAL PRIMARY KEY,
@@ -109,11 +111,15 @@ def _create_schema(con):
             active BOOLEAN NOT NULL DEFAULT TRUE,
             sort_order INTEGER NOT NULL DEFAULT 0,
             description TEXT,
+            min_qty INTEGER DEFAULT 1,
+            max_qty INTEGER DEFAULT 100000,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
         """)
         con.execute("ALTER TABLE packages ADD COLUMN IF NOT EXISTS description TEXT")
+        con.execute("ALTER TABLE packages ADD COLUMN IF NOT EXISTS min_qty INTEGER DEFAULT 1")
+        con.execute("ALTER TABLE packages ADD COLUMN IF NOT EXISTS max_qty INTEGER DEFAULT 100000")
         con.execute("""
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
@@ -138,6 +144,7 @@ def _create_schema(con):
             payer_name TEXT,
             claimed_transaction_id TEXT,
             status TEXT NOT NULL DEFAULT 'waiting_payment',
+            quantity INTEGER NOT NULL DEFAULT 1000,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             paid_at TEXT,
@@ -170,6 +177,8 @@ def _create_schema(con):
             active INTEGER NOT NULL DEFAULT 1,
             sort_order INTEGER NOT NULL DEFAULT 0,
             description TEXT,
+            min_qty INTEGER DEFAULT 1,
+            max_qty INTEGER DEFAULT 100000,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY(network) REFERENCES networks(code)
@@ -184,6 +193,9 @@ def _create_schema(con):
         _add_column_if_missing_sqlite(con, "orders", "claimed_transaction_id", "TEXT")
         _add_column_if_missing_sqlite(con, "sms_events", "payer_name", "TEXT")
         _add_column_if_missing_sqlite(con, "packages", "description", "TEXT")
+        _add_column_if_missing_sqlite(con, "packages", "min_qty", "INTEGER DEFAULT 1")
+        _add_column_if_missing_sqlite(con, "packages", "max_qty", "INTEGER DEFAULT 100000")
+        _add_column_if_missing_sqlite(con, "orders", "quantity", "INTEGER DEFAULT 1000")
 
 
 def _seed_defaults(con):
@@ -217,8 +229,8 @@ def _seed_defaults(con):
         for pid, net, name, price, order in dummy_packages:
             _execute(
                 con,
-                "INSERT INTO packages(id,network,name,price,active,sort_order,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                (pid, net, name, float(price), True if IS_POSTGRES else 1, order, None, now_iso(), now_iso()),
+                "INSERT INTO packages(id,network,name,price,active,sort_order,description,min_qty,max_qty,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (pid, net, name, float(price), True if IS_POSTGRES else 1, order, None, 1, 10000, now_iso(), now_iso()),
             )
 
     default_settings = {
@@ -259,26 +271,26 @@ def init_db():
         _seed_defaults(con)
 
 
-def create_order(user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone):
+def create_order(user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone, quantity=1000):
     ts = now_iso()
     with connect() as con:
         if IS_POSTGRES:
             row = con.execute("""
                 INSERT INTO orders (
                     telegram_user_id, telegram_chat_id, username, customer_name,
-                    network, package_id, package_name, amount, service_phone,
+                    network, package_id, package_name, amount, service_phone, quantity,
                     status, created_at, updated_at
-                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'waiting_payment',%s,%s)
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'waiting_payment',%s,%s)
                 RETURNING id
-            """, (user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone, ts, ts)).fetchone()
+            """, (user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone, quantity, ts, ts)).fetchone()
             return int(row["id"])
         cur = con.execute("""
             INSERT INTO orders (
                 telegram_user_id, telegram_chat_id, username, customer_name,
-                network, package_id, package_name, amount, service_phone,
+                network, package_id, package_name, amount, service_phone, quantity,
                 status, created_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,'waiting_payment',?,?)
-        """, (user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone, ts, ts))
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,'waiting_payment',?,?)
+        """, (user_id, chat_id, username, customer_name, network, package_id, package_name, amount, service_phone, quantity, ts, ts))
         return cur.lastrowid
 
 
@@ -393,7 +405,7 @@ def get_package(package_id):
         return _fetchone(con, "SELECT * FROM packages WHERE id=?", (package_id,))
 
 
-def add_package(network, name, price, service_id=None, description=None):
+def add_package(network, name, price, service_id=None, description=None, min_qty=1, max_qty=100000):
     if service_id and str(service_id).strip():
         package_id = str(service_id).strip()
     else:
@@ -403,8 +415,8 @@ def add_package(network, name, price, service_id=None, description=None):
     with connect() as con:
         row = _fetchone(con, "SELECT COALESCE(MAX(sort_order),0) AS m FROM packages WHERE network=?", (network,))
         order = int(row["m"] or 0) + 1
-        _execute(con, "INSERT INTO packages(id,network,name,price,active,sort_order,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
-                 (package_id, network, name, float(price), True if IS_POSTGRES else 1, order, description, ts, ts))
+        _execute(con, "INSERT INTO packages(id,network,name,price,active,sort_order,description,min_qty,max_qty,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                 (package_id, network, name, float(price), True if IS_POSTGRES else 1, order, description, min_qty, max_qty, ts, ts))
     return package_id
 
 

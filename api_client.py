@@ -7,13 +7,14 @@ logger = logging.getLogger(__name__)
 
 FAST70_API_KEY = os.getenv("FAST70_API_KEY", "")
 
-async def process_digital_order(order_id: int, product_id: str, player_id: str) -> str:
+
+async def process_digital_order(order_id: int, product_id: str, player_id: str, quantity: int = 1000) -> str:
     """
     Calls Fast70.com API to process the order.
     product_id MUST be the exact Service ID from Fast70 (e.g. 1234).
     player_id is the Player ID / Link sent to the API.
     """
-    logger.info(f"Processing order {order_id} via Fast70. Service: {product_id}, Link: {player_id}")
+    logger.info(f"Processing order {order_id} via Fast70. Service: {product_id}, Link: {player_id}, Qty: {quantity}")
     
     if not FAST70_API_KEY:
         logger.warning("FAST70_API_KEY is not set!")
@@ -25,7 +26,7 @@ async def process_digital_order(order_id: int, product_id: str, player_id: str) 
         "action": "add",
         "service": product_id,
         "link": player_id,
-        "quantity": 1  # Often digital products on SMM panels have quantity=1, or it could vary based on the service
+        "quantity": quantity
     }
 
     try:
@@ -39,7 +40,7 @@ async def process_digital_order(order_id: int, product_id: str, player_id: str) 
             
             if "order" in data:
                 fast70_order_id = data["order"]
-                return f"تم الشحن بنجاح! 🎉\nرقم العملية: {fast70_order_id}\nحساب: {player_id}"
+                return f"تم الشحن بنجاح! 🎉\nرقم العملية: {fast70_order_id}\nحساب: {player_id}\nالكمية: {quantity}"
             
             return f"استجابة غير متوقعة من السيرفر: {data}"
 
