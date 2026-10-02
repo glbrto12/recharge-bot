@@ -20,7 +20,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "dummy_token")
 ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 
 SELECT_NETWORK, SELECT_PACKAGE, ENTER_SERVICE_PHONE, ENTER_PAYMENT_REFERENCE = range(4)
-ADM_MENU, ADM_ADD_NAME, ADM_ADD_PRICE, ADM_EDIT_NAME, ADM_EDIT_PRICE, ADM_EDIT_WALLET, ADM_EDIT_MESSAGE = range(20, 27)
+ADM_MENU, ADM_ADD_NAME, ADM_ADD_PRICE, ADM_EDIT_NAME, ADM_EDIT_PRICE, ADM_EDIT_WALLET, ADM_EDIT_MESSAGE, ADM_ADD_ID = range(20, 28)
 
 STATUS_AR = {
     "waiting_payment":"بانتظار الدفع",
@@ -477,7 +477,13 @@ async def admin_add_name(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("اكتب اسم أوضح للباقة.")
         return ADM_ADD_NAME
     context.user_data["adm_new_name"] = name
-    await update.message.reply_text("تمام. اكتب سعر البيع للعميل بالأرقام فقط. مثال: 95")
+    await update.message.reply_text("اكتب الـ Service ID بتاع الخدمة دي في موقع Fast70 (أرقام فقط):")
+    return ADM_ADD_ID
+
+async def admin_add_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    service_id = update.message.text.strip()
+    context.user_data["adm_new_id"] = service_id
+    await update.message.reply_text("تمام. اكتب سعر البيع للعميل في البوت بالأرقام فقط. مثال: 95")
     return ADM_ADD_PRICE
 
 
@@ -490,7 +496,8 @@ async def admin_add_price(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("السعر غير صحيح. اكتب رقم فقط مثل 95 أو 95.5")
         return ADM_ADD_PRICE
     network = context.user_data["adm_network"]
-    pid = add_package(network, context.user_data["adm_new_name"], price)
+    service_id = context.user_data.get("adm_new_id")
+    pid = add_package(network, context.user_data["adm_new_name"], price, service_id=service_id)
     await update.message.reply_text("✅ تمت إضافة الباقة.", reply_markup=admin_package_list_keyboard(network))
     return ADM_MENU
 
@@ -564,6 +571,7 @@ def create_application():
         states={
             ADM_MENU:[CallbackQueryHandler(admin_callback, pattern=r"^adm:")],
             ADM_ADD_NAME:[MessageHandler(filters.TEXT & ~filters.COMMAND, admin_add_name)],
+            ADM_ADD_ID:[MessageHandler(filters.TEXT & ~filters.COMMAND, admin_add_id)],
             ADM_ADD_PRICE:[MessageHandler(filters.TEXT & ~filters.COMMAND, admin_add_price)],
             ADM_EDIT_NAME:[MessageHandler(filters.TEXT & ~filters.COMMAND, admin_edit_name)],
             ADM_EDIT_PRICE:[MessageHandler(filters.TEXT & ~filters.COMMAND, admin_edit_price)],

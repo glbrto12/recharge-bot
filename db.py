@@ -389,9 +389,12 @@ def get_package(package_id):
         return _fetchone(con, "SELECT * FROM packages WHERE id=?", (package_id,))
 
 
-def add_package(network, name, price):
-    prefix = {"vodafone":"vf", "orange":"or", "etisalat":"et", "we":"we"}.get(network, network[:2])
-    package_id = f"{prefix}_{uuid.uuid4().hex[:8]}"
+def add_package(network, name, price, service_id=None):
+    if service_id and str(service_id).strip():
+        package_id = str(service_id).strip()
+    else:
+        prefix = {"vodafone":"vf", "orange":"or", "etisalat":"et", "we":"we"}.get(network, network[:2])
+        package_id = f"{prefix}_{uuid.uuid4().hex[:8]}"
     ts = now_iso()
     with connect() as con:
         row = _fetchone(con, "SELECT COALESCE(MAX(sort_order),0) AS m FROM packages WHERE network=?", (network,))
