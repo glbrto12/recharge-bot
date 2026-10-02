@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: recharge-bot
+    runtime: docker
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: PAYMENT_WALLET_NUMBER
+        sync: false
+      - key: SMS_API_SECRET
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: DB_PATH
+        value: /tmp/orders.db

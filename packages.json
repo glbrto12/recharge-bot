@@ -1,0 +1,87 @@
+{
+  "vodafone": {
+    "name": "Vodafone",
+    "packages": [
+      {
+        "id": "vf_50",
+        "name": "باقة 50",
+        "price": 50
+      },
+      {
+        "id": "vf_100",
+        "name": "باقة 100",
+        "price": 100
+      },
+      {
+        "id": "vf_200",
+        "name": "باقة 200",
+        "price": 200
+      }
+    ]
+  },
+  "orange": {
+    "name": "Orange",
+    "packages": [
+      {
+        "id": "or_50",
+        "name": "باقة 50",
+        "price": 50
+      },
+      {
+        "id": "or_100",
+        "name": "باقة 100",
+        "price": 100
+      },
+      {
+        "id": "or_200",
+        "name": "باقة 200",
+        "price": 200
+      },
+      {
+        "id": "or_300",
+        "name": "باقة 300",
+        "price": 300
+      }
+    ]
+  },
+  "etisalat": {
+    "name": "e& / Etisalat",
+    "packages": [
+      {
+        "id": "et_50",
+        "name": "باقة 50",
+        "price": 50
+      },
+      {
+        "id": "et_100",
+        "name": "باقة 100",
+        "price": 100
+      },
+      {
+        "id": "et_200",
+        "name": "باقة 200",
+        "price": 200
+      }
+    ]
+  },
+  "we": {
+    "name": "WE",
+    "packages": [
+      {
+        "id": "we_50",
+        "name": "باقة 50",
+        "price": 50
+      },
+      {
+        "id": "we_100",
+        "name": "باقة 100",
+        "price": 100
+      },
+      {
+        "id": "we_200",
+        "name": "باقة 200",
+        "price": 200
+      }
+    ]
+  }
+}
