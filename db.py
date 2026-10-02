@@ -184,10 +184,10 @@ def _create_schema(con):
 
 def _seed_defaults(con):
     defaults = [
-        ("vodafone", "Vodafone", 1),
-        ("orange", "Orange", 2),
-        ("etisalat", "e& / Etisalat", 3),
-        ("we", "WE", 4),
+        ("pubg", "شدات ببجي (PUBG UC)", 1),
+        ("freefire", "جواهر فري فاير (Free Fire)", 2),
+        ("psn", "بطاقات بلايستيشن (PSN)", 3),
+        ("netflix", "حسابات نتفليكس (Netflix)", 4),
     ]
     for code, name, order in defaults:
         if IS_POSTGRES:
@@ -203,18 +203,19 @@ def _seed_defaults(con):
 
     package_count = _fetchone(con, "SELECT COUNT(*) AS c FROM packages")["c"]
     if int(package_count) == 0:
-        path = Path(__file__).with_name("packages.json")
-        if path.exists():
-            data = json.loads(path.read_text(encoding="utf-8"))
-            sort_order = 0
-            for network, info in data.items():
-                for p in info.get("packages", []):
-                    sort_order += 1
-                    _execute(
-                        con,
-                        "INSERT INTO packages(id,network,name,price,active,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-                        (p["id"], network, p["name"], float(p["price"]), True if IS_POSTGRES else 1, sort_order, now_iso(), now_iso()),
-                    )
+        # Seed some dummy packages for digital products
+        dummy_packages = [
+            ("pubg_60", "pubg", "60 UC", 50.0, 1),
+            ("pubg_325", "pubg", "325 UC", 250.0, 2),
+            ("ff_100", "freefire", "100 Diamonds", 45.0, 3),
+            ("psn_10", "psn", "PSN $10 (US)", 600.0, 4),
+        ]
+        for pid, net, name, price, order in dummy_packages:
+            _execute(
+                con,
+                "INSERT INTO packages(id,network,name,price,active,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                (pid, net, name, float(price), True if IS_POSTGRES else 1, order, now_iso(), now_iso()),
+            )
 
     default_settings = {
         "wallet_number": os.getenv("PAYMENT_WALLET_NUMBER", "01XXXXXXXXX"),
@@ -222,12 +223,13 @@ def _seed_defaults(con):
             "✅ تم التحقق من الدفع تلقائياً للطلب #{order_id}\n"
             "المبلغ: {amount:.2f} جنيه\n"
             "رقم المعاملة: {transaction_id}\n\n"
-            "جارٍ تنفيذ الشحن."
+            "جارٍ تنفيذ الطلب (جلب الكود/الشحن)..."
         ),
-        "manual_payment_confirmed_message": "✅ تم تأكيد دفع الطلب #{order_id}.\nجارٍ تنفيذ الشحن.",
+        "manual_payment_confirmed_message": "✅ تم تأكيد دفع الطلب #{order_id}.\nجارٍ تنفيذ الطلب...",
         "order_completed_message": (
             "🎉 تم تنفيذ الطلب #{order_id} بنجاح.\n"
-            "تم شحن {package_name} على الرقم {service_phone}."
+            "المنتج: {package_name}\n"
+            "التفاصيل/الكود: تم الإرسال."
         ),
         "payment_rejected_message": (
             "❌ لم يتم تأكيد دفع الطلب #{order_id}.\n"

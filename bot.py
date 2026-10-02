@@ -13,6 +13,7 @@ from db import (
     get_setting, init_db, list_networks, list_orders, list_packages, set_payment_claim,
     set_setting, set_status, toggle_package, update_package_name, update_package_price,
 )
+from api_client import process_digital_order
 
 load_dotenv()
 BOT_TOKEN = os.environ["BOT_TOKEN"]
@@ -51,10 +52,10 @@ def render_template(template, **values):
 
 
 def normalize_phone(value):
-    digits = re.sub(r"\D", "", value or "")
-    if digits.startswith("20") and len(digits) == 12:
-        digits = "0" + digits[2:]
-    return digits if len(digits) == 11 and digits.startswith("01") else None
+    # For digital products, this is the Player ID or Email. We don't restrict it to 11 digits anymore.
+    # Just return the stripped value if it's not empty.
+    val = (value or "").strip()
+    return val if val else None
 
 
 def is_admin(user_id):
@@ -75,7 +76,7 @@ def package_keyboard(network):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    text = "أهلاً بيك 👋\n\nاختر شركة الخط اللي عايز تشحن له الباقة:"
+    text = "أهلاً بيك 👋\n\nاختر القسم (ألعاب، بطاقات، حسابات):"
     kb = network_keyboard()
     if update.message:
         await update.message.reply_text(text, reply_markup=kb)
@@ -92,10 +93,10 @@ async def select_network(update: Update, context: ContextTypes.DEFAULT_TYPE):
     network = q.data.split(":", 1)[1]
     n = get_network(network)
     if not n:
-        await q.edit_message_text("الشركة غير متاحة حالياً.")
+        await q.edit_message_text("القسم غير متاح حالياً.")
         return ConversationHandler.END
     context.user_data["network"] = network
-    await q.edit_message_text(f'اختر الباقة من {n["name"]}:', reply_markup=package_keyboard(network))
+    await q.edit_message_text(f'اختر المنتج من قسم {n["name"]}:', reply_markup=package_keyboard(network))
     return SELECT_PACKAGE
 
 
@@ -104,12 +105,13 @@ async def select_package(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     p = get_package(q.data.split(":", 1)[1])
     if not p or not bool(p["active"]):
-        await q.edit_message_text("الباقة غير متاحة حالياً. ابدأ من جديد /start")
+        await q.edit_message_text("المنتج غير متاح حالياً. ابدأ من جديد /start")
         return ConversationHandler.END
     context.user_data["package_id"] = p["id"]
     await q.edit_message_text(
         f'اخترت: {p["name"]} — {float(p["price"]):g} جنيه\n\n'
-        "ابعت رقم الموبايل اللي هيتشحن له الباقة."
+        "ابعت الـ ID بتاعك (أو الإيميل للحسابات).\n"
+        "لو بتشتري كود ومش محتاج ID، اكتب أي كلمة زي 'كود'."
     )
     return ENTER_SERVICE_PHONE
 
@@ -117,12 +119,12 @@ async def select_package(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def service_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
     phone = normalize_phone(update.message.text)
     if not phone:
-        await update.message.reply_text("الرقم غير صحيح. ابعته 11 رقم ويبدأ بـ 01.")
+        await update.message.reply_text("البيانات غير صحيحة. ابعت الـ ID أو الإيميل.")
         return ENTER_SERVICE_PHONE
 
     p = get_package(context.user_data["package_id"])
     if not p or not bool(p["active"]):
-        await update.message.reply_text("الباقة اتغيرت أو اتوقفت. ابدأ من جديد /start")
+        await update.message.reply_text("المنتج اتغير أو اتوقف. ابدأ من جديد /start")
         return ConversationHandler.END
     n = get_network(p["network"])
     u = update.effective_user
@@ -137,9 +139,9 @@ async def service_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
     wallet = get_setting("wallet_number", "01XXXXXXXXX")
     await update.message.reply_text(
         f"🧾 رقم الطلب: #{oid}\n"
-        f"الشركة: {n['name'] if n else p['network']}\n"
-        f"الباقة: {p['name']}\n"
-        f"رقم الشحن: {phone}\n"
+        f"القسم: {n['name'] if n else p['network']}\n"
+        f"المنتج: {p['name']}\n"
+        f"الـ ID/الحساب: {phone}\n"
         f"المبلغ: {float(p['price']):g} جنيه\n\n"
         f"حوّل إلى المحفظة:\n📱 {wallet}\n\n"
         "بعد التحويل اضغط «تم التحويل».", reply_markup=kb
@@ -191,9 +193,9 @@ async def payment_reference(update: Update, context: ContextTypes.DEFAULT_TYPE):
     admin_text = (
         f"💳 طلب جديد ينتظر التحقق #{oid}\n"
         f"العميل: {order['customer_name']} (@{order['username'] or '-'})\n"
-        f"الشركة: {n['name'] if n else order['network']}\n"
-        f"الباقة: {order['package_name']}\n"
-        f"رقم الشحن: {order['service_phone']}\n"
+        f"القسم: {n['name'] if n else order['network']}\n"
+        f"المنتج: {order['package_name']}\n"
+        f"الـ ID/الحساب: {order['service_phone']}\n"
         f"المبلغ: {order['amount']} جنيه\n{label}"
     )
     for admin_id in ADMIN_IDS:
@@ -237,8 +239,21 @@ async def admin_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         set_status(oid, "paid")
         msg = render_template(get_setting("manual_payment_confirmed_message"), **values)
         await context.bot.send_message(order["telegram_chat_id"], msg)
-        done_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📦 تم تنفيذ الشحن", callback_data=f"admin_done:{oid}")]])
-        await q.edit_message_text(f"✅ تم تأكيد الدفع للطلب #{oid}.", reply_markup=done_kb)
+        await q.edit_message_text(f"✅ تم تأكيد الدفع للطلب #{oid}. جاري الطلب من الـ API...")
+        
+        # Call Wholesale API automatically
+        try:
+            api_result = await process_digital_order(oid, order["package_id"], order["service_phone"])
+            set_status(oid, "completed")
+            # Send result to user
+            final_msg = f"🎉 تم تنفيذ الطلب #{oid} بنجاح!\nالمنتج: {order['package_name']}\n\n{api_result}"
+            await context.bot.send_message(order["telegram_chat_id"], final_msg)
+            await q.message.reply_text(f"✅ اكتمل الطلب #{oid} وتم إرسال الكود/الشحن للعميل بنجاح.")
+        except Exception as e:
+            await q.message.reply_text(f"⚠️ خطأ أثناء الطلب من الـ API للطلب #{oid}:\n{e}\nيمكنك النقر على 'تم التنفيذ' يدوياً لو شحنته.")
+            done_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📦 تم التنفيذ يدوياً", callback_data=f"admin_done:{oid}")]])
+            await q.message.reply_text("الخيارات اليدوية:", reply_markup=done_kb)
+
     elif action == "admin_reject":
         set_status(oid, "payment_rejected")
         msg = render_template(get_setting("payment_rejected_message"), **values)
@@ -262,7 +277,7 @@ async def order_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await update.message.reply_text(
         f"طلب #{oid}\nالحالة: {STATUS_AR.get(order['status'], order['status'])}\n"
-        f"الباقة: {order['package_name']}\nرقم الشحن: {order['service_phone']}\n"
+        f"المنتج: {order['package_name']}\nالـ ID/الحساب: {order['service_phone']}\n"
         f"المبلغ: {order['amount']} جنيه"
     )
 
@@ -270,7 +285,7 @@ async def order_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ---------------- ADMIN PANEL ----------------
 def admin_home_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📦 إدارة الباقات", callback_data="adm:packages"), InlineKeyboardButton("📋 الطلبات", callback_data="adm:orders")],
+        [InlineKeyboardButton("📦 إدارة المنتجات", callback_data="adm:packages"), InlineKeyboardButton("📋 الطلبات", callback_data="adm:orders")],
         [InlineKeyboardButton("💰 رقم التحويل", callback_data="adm:wallet"), InlineKeyboardButton("💬 الرسائل", callback_data="adm:messages")],
         [InlineKeyboardButton("✖️ إغلاق", callback_data="adm:close")],
     ])
