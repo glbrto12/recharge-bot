@@ -14,7 +14,7 @@ from db import (
     add_package, create_order, delete_package, get_network, get_order, get_package,
     get_setting, init_db, list_networks, list_orders, list_packages, set_payment_claim,
     set_setting, set_status, toggle_package, update_package_name, update_package_price,
-    connect, IS_POSTGRES
+    connect, IS_POSTGRES, clear_catalog
 )
 from api_client import process_digital_order
 
@@ -111,8 +111,11 @@ async def select_package(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text("المنتج غير متاح حالياً. ابدأ من جديد /start")
         return ConversationHandler.END
     context.user_data["package_id"] = p["id"]
+    
+    desc_text = f"\n\n📝 وصف الخدمة:\n{p['description']}" if p.get("description") else ""
+    
     await q.edit_message_text(
-        f'اخترت: {p["name"]} — {float(p["price"]):g} جنيه\n\n'
+        f'اخترت: {p["name"]} — {float(p["price"]):g} جنيه{desc_text}\n\n'
         "ابعت الـ ID بتاعك (أو الإيميل للحسابات).\n"
         "لو بتشتري كود ومش محتاج ID، اكتب أي كلمة زي 'كود'."
     )
@@ -615,6 +618,7 @@ async def sync_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
         s_id = item["service"]
         s_name = item["name"]
         s_rate = float(item["rate"])
+        s_desc = str(item.get("desc", ""))
         
         # We put a default price: If rate is in USD, multiply by 50 to EGP and add margin.
         # We just multiply by 75 to be safe (USD -> EGP + 50% margin). 
@@ -622,10 +626,16 @@ async def sync_callback_handler(update: Update, context: ContextTypes.DEFAULT_TY
         price = round(s_rate * 75.0, 2)
         if price < 5: price = 5.0
         
-        add_package(net_code, s_name, price, service_id=s_id)
+        add_package(net_code, s_name, price, service_id=s_id, description=s_desc)
         added += 1
         
     await q.edit_message_text(f"✅ مبروك!\nتم إنشاء قسم «{cat_name}» بنجاح وإضافة {added} خدمة بداخله.\n\n⚠️ أسعار البيع تم حسابها افتراضياً (سعر الموقع × 75 للتحويل لجنيه مع هامش ربح). برجاء الدخول لـ /admin وتعديل الأسعار حسب رغبتك.")
+
+async def reset_catalog_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return
+    clear_catalog()
+    await update.message.reply_text("✅ تم مسح جميع الأقسام والخدمات القديمة من البوت بنجاح! البوت الآن فارغ تماماً وتقدر تستخدم /sync لإضافة الجديد.")
 
 
 def create_application():
@@ -667,6 +677,7 @@ def create_application():
     app.add_handler(user_conv)
     app.add_handler(CommandHandler("order", order_status))
     app.add_handler(CommandHandler("sync", sync_services))
+    app.add_handler(CommandHandler("reset_catalog", reset_catalog_command))
     app.add_handler(CallbackQueryHandler(admin_action, pattern=r"^admin_(paid|reject|done):"))
     app.add_handler(CallbackQueryHandler(sync_callback_handler, pattern=r"^sysync:"))
     return app

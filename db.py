@@ -108,10 +108,12 @@ def _create_schema(con):
             price DOUBLE PRECISION NOT NULL,
             active BOOLEAN NOT NULL DEFAULT TRUE,
             sort_order INTEGER NOT NULL DEFAULT 0,
+            description TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         )
         """)
+        con.execute("ALTER TABLE packages ADD COLUMN IF NOT EXISTS description TEXT")
         con.execute("""
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
@@ -167,10 +169,11 @@ def _create_schema(con):
             price REAL NOT NULL,
             active INTEGER NOT NULL DEFAULT 1,
             sort_order INTEGER NOT NULL DEFAULT 0,
+            description TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             FOREIGN KEY(network) REFERENCES networks(code)
-        );
+        )
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL,
@@ -180,6 +183,7 @@ def _create_schema(con):
         _add_column_if_missing_sqlite(con, "orders", "payer_name", "TEXT")
         _add_column_if_missing_sqlite(con, "orders", "claimed_transaction_id", "TEXT")
         _add_column_if_missing_sqlite(con, "sms_events", "payer_name", "TEXT")
+        _add_column_if_missing_sqlite(con, "packages", "description", "TEXT")
 
 
 def _seed_defaults(con):
@@ -213,8 +217,8 @@ def _seed_defaults(con):
         for pid, net, name, price, order in dummy_packages:
             _execute(
                 con,
-                "INSERT INTO packages(id,network,name,price,active,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-                (pid, net, name, float(price), True if IS_POSTGRES else 1, order, now_iso(), now_iso()),
+                "INSERT INTO packages(id,network,name,price,active,sort_order,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (pid, net, name, float(price), True if IS_POSTGRES else 1, order, None, now_iso(), now_iso()),
             )
 
     default_settings = {
@@ -389,7 +393,7 @@ def get_package(package_id):
         return _fetchone(con, "SELECT * FROM packages WHERE id=?", (package_id,))
 
 
-def add_package(network, name, price, service_id=None):
+def add_package(network, name, price, service_id=None, description=None):
     if service_id and str(service_id).strip():
         package_id = str(service_id).strip()
     else:
@@ -399,8 +403,8 @@ def add_package(network, name, price, service_id=None):
     with connect() as con:
         row = _fetchone(con, "SELECT COALESCE(MAX(sort_order),0) AS m FROM packages WHERE network=?", (network,))
         order = int(row["m"] or 0) + 1
-        _execute(con, "INSERT INTO packages(id,network,name,price,active,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)",
-                 (package_id, network, name, float(price), True if IS_POSTGRES else 1, order, ts, ts))
+        _execute(con, "INSERT INTO packages(id,network,name,price,active,sort_order,description,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                 (package_id, network, name, float(price), True if IS_POSTGRES else 1, order, description, ts, ts))
     return package_id
 
 
@@ -428,6 +432,11 @@ def toggle_package(package_id):
 def delete_package(package_id):
     with connect() as con:
         _execute(con, "DELETE FROM packages WHERE id=?", (package_id,))
+
+def clear_catalog():
+    with connect() as con:
+        _execute(con, "DELETE FROM packages")
+        _execute(con, "DELETE FROM networks")
 
 
 # ----- Settings -----
