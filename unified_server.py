@@ -19,11 +19,13 @@ from db import (
 )
 from orange_cash_parser import parse_orange_cash_sms
 
+from api_client import process_digital_order
+
 load_dotenv()
 
-SMS_API_SECRET = os.environ["SMS_API_SECRET"]
-PUBLIC_BASE_URL = os.environ["PUBLIC_BASE_URL"].rstrip("/")
-TELEGRAM_WEBHOOK_SECRET = os.environ["TELEGRAM_WEBHOOK_SECRET"]
+SMS_API_SECRET = os.getenv("SMS_API_SECRET", "secret")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://example.com").rstrip("/")
+TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "webhook_secret")
 
 telegram_app = create_application()
 
@@ -146,21 +148,33 @@ async def sms_raw(
         order = get_order(matched_order_id)
 
         try:
-            template = get_setting("payment_confirmed_message")
-            customer_message = render_template(
-                template,
-                order_id=matched_order_id,
-                amount=parsed.amount,
-                transaction_id=parsed.transaction_id,
-                package_name=order["package_name"],
-                service_phone=order["service_phone"],
+            # We matched the order, now trigger the API
+            api_result = await process_digital_order(matched_order_id, order["package_id"], order["service_phone"])
+            set_status(matched_order_id, "completed")
+            
+            customer_message = (
+                f"✅ تم التحقق من الدفع تلقائياً للطلب #{matched_order_id}\n"
+                f"المبلغ: {parsed.amount:.2f} جنيه\n\n"
+                f"🎉 المنتج: {order['package_name']}\n"
+                f"{api_result}"
             )
             await telegram_app.bot.send_message(
                 chat_id=order["telegram_chat_id"],
                 text=customer_message,
             )
         except Exception as exc:
-            print("Customer Telegram notification failed:", exc)
+            print("Customer Telegram notification / API failed:", exc)
+            # If API fails, keep it as "paid" and notify user that it will be manual
+            try:
+                await telegram_app.bot.send_message(
+                    chat_id=order["telegram_chat_id"],
+                    text=(
+                        f"✅ تم التحقق من الدفع للطلب #{matched_order_id}\n"
+                        "لكن حدث خطأ أثناء جلب الكود/الشحن. الدعم الفني سيقوم بتنفيذه يدوياً."
+                    )
+                )
+            except Exception:
+                pass
 
         admin_ids = {
             int(x.strip())

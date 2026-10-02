@@ -16,7 +16,7 @@ from db import (
 from api_client import process_digital_order
 
 load_dotenv()
-BOT_TOKEN = os.environ["BOT_TOKEN"]
+BOT_TOKEN = os.getenv("BOT_TOKEN", "dummy_token")
 ADMIN_IDS = {int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 
 SELECT_NETWORK, SELECT_PACKAGE, ENTER_SERVICE_PHONE, ENTER_PAYMENT_REFERENCE = range(4)
